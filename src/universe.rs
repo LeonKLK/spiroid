@@ -332,7 +332,7 @@ impl Universe {
         }
 
         // Compute the stellar wind torque (if enabled).
-        star.update_wind_torque(self.central_body.wind.wind_torque());
+        star.update_wind_torque(&self.central_body.wind);
 
         // Trial state of the integrator with e >= 1 (the integrated quantity is e^2; `!(.. < 1)`
         // also catches NaN): sqrt(1 - e^2) is not defined there and every tidal derivative
