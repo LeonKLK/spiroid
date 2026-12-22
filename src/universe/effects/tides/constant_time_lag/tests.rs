@@ -302,3 +302,95 @@ fn _stellar_tide_direction() {
     assert!(ctl.semi_major_axis_13_div_2_derivative(&fast, &planet, &planet) > 0.0);
     assert!(ctl.eccentricity_squared_derivative(&fast, &planet, &planet) > 0.0);
 }
+
+// Orbit average of the pericentre rate produced by the lag-free radial force of Hut (1981)
+// Eq. 8, F_r = -3 k2 G M_pert^2 R_def^5 / r^7, through the Gauss planetary equation
+// d(omega)/dt = -sqrt(1 - e^2) cos(f) (F_r / mu) / (n a e), integrated over the true anomaly
+// f with dM = r^2 / (a^2 sqrt(1 - e^2)) df. Independent of `pericentre_precession_rate`.
+fn hut_force_pericentre_rate(
+    k2: f64,
+    deformed: &impl ParticleT,
+    perturber: &impl ParticleT,
+    orbit: &Planet,
+) -> f64 {
+    let e = orbit.eccentricity;
+    let a = orbit.semi_major_axis;
+    let n = orbit.mean_motion;
+    let steps = 20_000;
+    let mut sum = 0.0;
+    for step in 0..steps {
+        let f = 2.0 * std::f64::consts::PI * f64::from(step) / f64::from(steps);
+        let r = a * (1. - e * e) / (1. + e * f.cos());
+        let radial_acceleration =
+            -3. * k2 * GRAVITATIONAL * perturber.mass().powi(2) * deformed.radius().powi(5)
+                / r.powi(7)
+                / orbit.reduced_mass;
+        let rate = -sqrt!(1. - e * e) * f.cos() * radial_acceleration / (n * a * e);
+        sum += rate * r * r / (a * a * sqrt!(1. - e * e));
+    }
+    sum / f64::from(steps)
+}
+
+#[test]
+// Without the love number `k2` the tide does not precess the orbit.
+fn _pericentre_precession_rate_disabled() {
+    let star = test_star();
+    let planet = test_planet_ctl(0.0, 0.3);
+    assert_eq!(
+        0.0,
+        test_planetary_constant_time_lag().pericentre_precession_rate(&planet, &star, &planet)
+    );
+    assert_eq!(
+        0.0,
+        test_stellar_constant_time_lag().pericentre_precession_rate(&star, &planet, &planet)
+    );
+}
+
+#[test]
+// Circular limit: 15/2 k2 n (M_pert / M_def) (R_def / a)^5, prograde.
+fn _pericentre_precession_rate_circular() {
+    let star = test_star();
+    let planet = test_planet_ctl(0.0, 0.0);
+    let ctl = ConstantTimeLag {
+        k2: 0.5,
+        ..test_planetary_constant_time_lag()
+    };
+    let expected = 7.5
+        * 0.5
+        * planet.mean_motion
+        * (star.mass / planet.mass)
+        * (planet.radius / planet.semi_major_axis).powi(5);
+    let result = ctl.pericentre_precession_rate(&planet, &star, &planet);
+    assert!(result > 0.0);
+    assert_close(expected, result, 1e-14);
+}
+
+#[test]
+// The rate is the orbit average of the lag-free radial force of Hut (1981) Eq. 8, for the
+// tide raised on the planet and for the tide raised on the star, at low and high eccentricity.
+fn _pericentre_precession_rate_is_orbit_averaged_hut_force() {
+    let star = test_star();
+    for eccentricity in [0.01, 0.3, 0.7] {
+        let planet = test_planet_ctl(0.0, eccentricity);
+
+        let ctl = ConstantTimeLag {
+            k2: 0.5,
+            ..test_planetary_constant_time_lag()
+        };
+        assert_close(
+            hut_force_pericentre_rate(0.5, &planet, &star, &planet),
+            ctl.pericentre_precession_rate(&planet, &star, &planet),
+            1e-10,
+        );
+
+        let ctl = ConstantTimeLag {
+            k2: 0.03,
+            ..test_stellar_constant_time_lag()
+        };
+        assert_close(
+            hut_force_pericentre_rate(0.03, &star, &planet, &planet),
+            ctl.pericentre_precession_rate(&star, &planet, &planet),
+            1e-10,
+        );
+    }
+}

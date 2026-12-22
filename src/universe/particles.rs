@@ -63,6 +63,13 @@ impl Particle {
                             "the stellar constant time lag tide needs a positive `sigma_bar_star`"
                         );
                     }
+                    // Optional love number for the precession of the pericentre: 0 (missing)
+                    // or positive; NaN is refused too.
+                    if ctl.k2.is_nan() || ctl.k2 < 0.0 || ctl.k2.is_infinite() {
+                        bail!(
+                            "the love number `k2` of the stellar constant time lag tide must be positive, or 0 for no pericentre precession"
+                        );
+                    }
                 }
                 star.initialise(time)?;
             }
@@ -95,6 +102,13 @@ impl Particle {
                     if ctl.k2_delta_t.partial_cmp(&0.0) != Some(Ordering::Greater) {
                         bail!(
                             "the planetary constant time lag tide needs a positive `k2_delta_t` (s)"
+                        );
+                    }
+                    // Optional love number for the precession of the pericentre: 0 (missing)
+                    // or positive; NaN is refused too.
+                    if ctl.k2.is_nan() || ctl.k2 < 0.0 || ctl.k2.is_infinite() {
+                        bail!(
+                            "the love number `k2` of the planetary constant time lag tide must be positive, or 0 for no pericentre precession"
                         );
                     }
                     // A free spin is evolved with the planet's moment of inertia.

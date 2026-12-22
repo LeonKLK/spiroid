@@ -89,7 +89,8 @@ pub(crate) fn force(
 
     // Constant time lag PLANETARY tide (`orbiting_body.tides`, Hut 1981, Leconte et al. 2010):
     // the planet is the deformed body. Coplanar: evolves the semi-major axis, the
-    // eccentricity and the planet spin. Angular momentum is exchanged between the planet spin
+    // eccentricity and the planet spin, and with the love number `k2` the argument of
+    // pericentre. Angular momentum is exchanged between the planet spin
     // and the orbit only, so nothing is added to the star.
     // With the spin held pseudo-synchronous the torque is not applied: the spin is set from
     // the orbit in `Universe::update_star_planet` instead.
@@ -98,6 +99,8 @@ pub(crate) fn force(
         dy.orbiting_body.semi_major_axis +=
             ctl.semi_major_axis_13_div_2_derivative(planet, star, planet);
         dy.orbiting_body.eccentricity += ctl.eccentricity_squared_derivative(planet, star, planet);
+        // Precession of the pericentre by the tidal bulge of the planet (0 without `k2`).
+        dy.orbiting_body.pericentre_omega += ctl.pericentre_precession_rate(planet, star, planet);
         if ctl.spin == PlanetarySpin::Free {
             planet_tidal_spin_derivative +=
                 ctl.tidal_torque(planet, star, planet) / planet.moment_of_inertia;
@@ -111,6 +114,8 @@ pub(crate) fn force(
         dy.orbiting_body.semi_major_axis +=
             ctl.semi_major_axis_13_div_2_derivative(star, planet, planet);
         dy.orbiting_body.eccentricity += ctl.eccentricity_squared_derivative(star, planet, planet);
+        // Precession of the pericentre by the tidal bulge of the star (0 without `k2`).
+        dy.orbiting_body.pericentre_omega += ctl.pericentre_precession_rate(star, planet, planet);
         stellar_tidal_torque += ctl.tidal_torque(star, planet, planet);
     }
 

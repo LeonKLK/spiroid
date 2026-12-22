@@ -280,6 +280,21 @@ fn _initialise_star_constant_time_lag_inputs() {
     star(test_stellar_constant_time_lag())
         .initialise(0.0)
         .unwrap();
+    // The optional love number `k2` (pericentre precession) is accepted when positive and
+    // refused when negative or NaN.
+    star(ConstantTimeLag {
+        k2: 0.03,
+        ..test_stellar_constant_time_lag()
+    })
+    .initialise(0.0)
+    .unwrap();
+    for k2 in [-0.03, f64::NAN, f64::INFINITY] {
+        let error = initialise_error(star(ConstantTimeLag {
+            k2,
+            ..test_stellar_constant_time_lag()
+        }));
+        assert!(error.contains("love number `k2`"), "{error}");
+    }
 }
 
 #[test]
@@ -327,4 +342,22 @@ fn _initialise_planet_tides() {
     }))
     .initialise(0.0)
     .unwrap();
+
+    // The optional love number `k2` (pericentre precession) is accepted when positive and
+    // refused when negative or NaN.
+    planet(equilibrium(ConstantTimeLag {
+        k2: 0.3,
+        spin: PlanetarySpin::PseudoSynchronous,
+        ..test_planetary_constant_time_lag()
+    }))
+    .initialise(0.0)
+    .unwrap();
+    for k2 in [-0.3, f64::NAN, f64::INFINITY] {
+        let error = initialise_error(planet(equilibrium(ConstantTimeLag {
+            k2,
+            spin: PlanetarySpin::PseudoSynchronous,
+            ..test_planetary_constant_time_lag()
+        })));
+        assert!(error.contains("love number `k2`"), "{error}");
+    }
 }

@@ -234,6 +234,11 @@ $$k_{2,\star}\,\Delta t_\star = \frac{3}{2}\,\bar\sigma_\star\,\sigma_0\,\frac{R
 - `spin` (planet only; the stellar spin is always integrated)
     * `PseudoSynchronous` (default) holds the planet spin at $\omega_{eq} = N(e)/\Omega(e)\,n$ (Leconte et al. 2010 Eq. 12).
     * `Free` integrates the planet spin from its input `spin`; requires the planet `radius_of_gyration_2`.
+- `k2` (star and planet, optional) the love number $k_2$ of the deformed body, constant in time. When given, the tidal bulge of that body precesses the argument of pericentre of the orbit ([Sterne 1939](https://ui.adsabs.harvard.edu/abs/1939MNRAS..99..451S/abstract), [Ragozzine & Wolf 2009](https://ui.adsabs.harvard.edu/abs/2009ApJ...698.1778R/abstract) Eq. 6); the contributions of the star and of the planet add up:
+
+$$\dot\omega = \frac{15}{2}\,k_2\,n\,\frac{M_{\rm pert}}{M_{\rm def}}\left(\frac{R_{\rm def}}{a}\right)^5\frac{1+\frac{3}{2}e^2+\frac{1}{8}e^4}{(1-e^2)^5}$$
+
+    This is the love number of Hut 1981 (his $k$) and Leconte et al. 2010, i.e. twice the apsidal motion constant of the stellar structure literature. The rate does not depend on the time lag. Missing or 0: no precession from this body. The rotational flattening of the bodies is not included.
 
 On a circular orbit the stellar tide with `sigma_bar_star` is the equilibrium tide of the tidal quality factor framework of [Benbakoura et al. 2019](https://doi.org/10.1051/0004-6361/201833314) with $Q'_{\rm eq} = G / (\bar\sigma_\star \sigma_0 R_\star^5\,|2(\Omega_\star - n)|)$.
 

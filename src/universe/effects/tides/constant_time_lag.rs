@@ -18,6 +18,9 @@ use serde::{Deserialize, Serialize};
 //
 // The model evolves the semi-major axis, the eccentricity and the spin of the deformed
 // body; angular momentum is exchanged between that spin and the orbit only (see physics.rs).
+// With the love number `k2` given, it also evolves the argument of pericentre of the orbit
+// (`pericentre_precession_rate`): the precession caused by the tidal bulge itself, which
+// does not depend on the time lag.
 
 /// How the constant time lag tide treats the spin of the PLANET (ignored on the star, whose
 /// spin is always integrated through the angular momentum of its convective zone).
@@ -49,6 +52,13 @@ pub struct ConstantTimeLag {
     pub sigma_bar_star: f64,
     /// Planet only, see `PlanetarySpin`.
     pub spin: PlanetarySpin,
+    /// Star and planet, optional: second order potential love number `k2` of the deformed
+    /// body (dimensionless, constant in time), used for the precession of the pericentre
+    /// only (`pericentre_precession_rate`). It is the love number of Hut (1981) Eq. 1 (his
+    /// `k`) and of Leconte et al. (2010), i.e. TWICE the apsidal motion constant tabulated
+    /// in the stellar structure literature (Sterne 1939, Claret 2004). Missing or 0: the
+    /// tide of this body does not precess the orbit.
+    pub k2: f64,
 }
 
 impl ConstantTimeLag {
@@ -198,6 +208,36 @@ impl ConstantTimeLag {
 
         2. * e * e * relative_rate
     }
+
+    /// Precession rate of the argument of pericentre (rad.s-1) caused by the tidal bulge
+    /// raised on `deformed` (Sterne 1939; Ragozzine & Wolf 2009 Eqs. 6 and 7):
+    /// ```text
+    /// d(omega)/dt = 15/2 k2 n (M_pert / M_def) (R_def / a)^5 Omega_e(e)
+    /// ```
+    /// with `Omega_e(e) = (1 + 3/2 e^2 + 1/8 e^4) / (1 - e^2)^5` (the `f_2(e)` of Ragozzine &
+    /// Wolf, Leconte et al. 2010 Eq. 7). Prograde for a positive `k2`.
+    ///
+    /// This is the orbit average of the lag-free part of the radial force of Hut (1981)
+    /// Eq. 8, `-3 k2 G M_pert^2 R_def^5 / r^7`. The two terms of that force proportional to
+    /// the time lag, which give the semi-major axis and eccentricity derivatives above, are
+    /// odd about the pericentre and average to zero here (Eggleton, Kiseleva & Hut 1998):
+    /// the rate holds `k2` alone, not `k2 * delta_t`.
+    /// The tides raised on the star and on the planet add up (see physics.rs).
+    pub(crate) fn pericentre_precession_rate(
+        &self,
+        deformed: &impl ParticleT,
+        perturber: &impl ParticleT,
+        orbit: &Planet,
+    ) -> f64 {
+        if self.k2 == 0. {
+            return 0.;
+        }
+        7.5 * self.k2
+            * orbit.mean_motion
+            * (perturber.mass() / deformed.mass())
+            * (deformed.radius() / orbit.semi_major_axis).powi(5)
+            * Self::big_omega_e(orbit.eccentricity)
+    }
 }
 
 #[cfg(test)]
@@ -207,6 +247,9 @@ pub mod tests;
 // Benbakoura et al. 2019, https://doi.org/10.1051/0004-6361/201833314
 // Bolmont et al. 2015, https://doi.org/10.1051/0004-6361/201525909
 // Bolmont & Mathis 2016, https://doi.org/10.1007/s10569-016-9690-3
+// Eggleton, Kiseleva & Hut 1998, https://ui.adsabs.harvard.edu/abs/1998ApJ...499..853E/abstract
 // Hansen 2010, https://doi.org/10.1088/0004-637X/723/1/285
 // Hut 1981, https://ui.adsabs.harvard.edu/abs/1981A%26A....99..126H/abstract
 // Leconte et al. 2010, https://doi.org/10.1051/0004-6361/201014337
+// Ragozzine & Wolf 2009, https://ui.adsabs.harvard.edu/abs/2009ApJ...698.1778R/abstract
+// Sterne 1939, https://ui.adsabs.harvard.edu/abs/1939MNRAS..99..451S/abstract
