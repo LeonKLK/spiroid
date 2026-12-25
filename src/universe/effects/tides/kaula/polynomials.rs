@@ -230,7 +230,7 @@ const ECC_P0Q8_C: f64 = 489. / 128.;
 const ECC_P0Q8_D: f64 = -1763. / 2048.;
 
 const ECC_P0Q9_A: f64 = 17. / 2.;
-const ECC_P0Q9_B: f64 = -115. / 16.;
+const ECC_P0Q9_B: f64 = -115. / 6.;
 const ECC_P0Q9_C: f64 = 601. / 48.;
 
 const ECC_P0Q10_A: f64 = 845. / 48.;
@@ -252,7 +252,7 @@ const ECC_P1Q0: f64 = 432_091. / 30720.;
 const ECC_P1Q1: f64 = 3167. / 320.;
 
 const ECC_P1Q2_A: f64 = 1773. / 256.;
-const ECC_P1Q2_B: f64 = 4987. / 6144.;
+const ECC_P1Q2_B: f64 = -4987. / 6144.;
 
 const ECC_P1Q3_A: f64 = 77. / 16.;
 const ECC_P1Q3_B: f64 = 129. / 160.;

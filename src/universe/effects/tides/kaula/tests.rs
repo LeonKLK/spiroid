@@ -71,13 +71,13 @@ fn _refresh_high_ecc() {
 
     kaula.refresh(TEST_TIME, &planet, &star, &planet).unwrap();
     let expected = Summation {
-        real_2pq_2mp_dt: -2.4457628278616497e-6,
+        real_2pq_2mp_dt: -2.352317522495012e-6,
         real_2pq_dt_2mp: -0.00910296147744826,
-        imaginary_mfactor: -0.002293444338943969,
-        imaginary_pfactor: -0.002442067516179405,
-        imaginary_qfactor: -0.0043923613097381084,
-        imaginary_eccentricity: -0.0017479781239668566,
-        imaginary_inclination: 64.60961289373019,
+        imaginary_mfactor: -0.002112504610063254,
+        imaginary_pfactor: -0.002249430446995186,
+        imaginary_qfactor: -0.004007050029674633,
+        imaginary_eccentricity: -0.0015730516583503833,
+        imaginary_inclination: 59.518611555818204,
     };
     let result = kaula.summation;
     assert_eq!(expected, result);
@@ -92,13 +92,13 @@ fn _refresh_low_ecc() {
     planet.refresh(planet.semi_major_axis, &star);
     kaula.refresh(TEST_TIME, &planet, &star, &planet).unwrap();
     let expected = Summation {
-        real_2pq_2mp_dt: 0.017022814801684244,
+        real_2pq_2mp_dt: 0.017022814801358893,
         real_2pq_dt_2mp: -5.2982137061585994e-5,
-        imaginary_mfactor: -0.0007413858810131647,
-        imaginary_pfactor: 0.5629831296068434,
-        imaginary_qfactor: -0.0007415623709616942,
-        imaginary_eccentricity: -1.672203609571526e-7,
-        imaginary_inclination: -7423.755336647935,
+        imaginary_mfactor: -0.0007413858810084331,
+        imaginary_pfactor: 0.5629831296050547,
+        imaginary_qfactor: -0.0007415623709522308,
+        imaginary_eccentricity: -1.6722035622564794e-7,
+        imaginary_inclination: -7423.755336612543,
     };
     let result = kaula.summation;
     assert_eq!(expected, result);
@@ -108,7 +108,7 @@ fn _refresh_low_ecc() {
 fn _summation_of_longitudinal_modes_semi_major_axis() {
     let kaula = test_kaula();
     let result = kaula.summation_of_longitudinal_modes_semi_major_axis();
-    let expected = 0.5630675119283106;
+    let expected = 0.5630675119247335;
     assert_eq!(expected, result);
 }
 
@@ -116,7 +116,7 @@ fn _summation_of_longitudinal_modes_semi_major_axis() {
 fn _summation_of_longitudinal_modes_spin() {
     let kaula = test_kaula();
     let result = kaula.summation_of_longitudinal_modes_spin();
-    let expected = 0.5641312760456983;
+    let expected = 0.564131276043962;
     assert_eq!(expected, result);
 }
 
@@ -124,7 +124,7 @@ fn _summation_of_longitudinal_modes_spin() {
 fn _summation_of_longitudinal_modes_eccentricity() {
     let kaula = test_kaula();
     let result = kaula.summation_of_longitudinal_modes_eccentricity();
-    let expected = 7.73439335780939e-5;
+    let expected = 7.734393178952371e-5;
     assert_eq!(expected, result);
 }
 
@@ -132,7 +132,7 @@ fn _summation_of_longitudinal_modes_eccentricity() {
 fn _summation_of_longitudinal_modes_inclination() {
     let kaula = test_kaula();
     let result = kaula.summation_of_longitudinal_modes_inclination();
-    let expected = -7423.755336647935;
+    let expected = -7423.755336612543;
     assert_eq!(expected, result);
 }
 
@@ -141,7 +141,7 @@ fn _summation_of_longitudinal_modes_longitude_ascending_node() {
     let planet = test_planet_kaula();
     let kaula = test_kaula();
     let result = kaula.summation_of_longitudinal_modes_longitude_ascending_node(&planet);
-    let expected = 5.076723278969285e-33;
+    let expected = 5.0767232789419595e-33;
     assert_eq!(expected, result);
 }
 
@@ -150,7 +150,7 @@ fn _summation_of_longitudinal_modes_spin_axis_inclination() {
     let planet = test_planet_kaula();
     let kaula = test_kaula();
     let result = kaula.summation_of_longitudinal_modes_spin_axis_inclination(&planet);
-    let expected = -0.05924449315462055;
+    let expected = -0.05924449315423541;
     assert_eq!(expected, result);
 }
 
@@ -168,6 +168,6 @@ fn _summation_of_longitudinal_modes_pericentre_inclination() {
     let planet = test_planet_kaula();
     let kaula = test_kaula();
     let result = kaula.summation_of_longitudinal_modes_pericentre_inclination(&planet);
-    let expected = -5.258897087031897e-34;
+    let expected = -5.258897086931386e-34;
     assert_eq!(expected, result);
 }

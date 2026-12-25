@@ -517,7 +517,7 @@ fn _kaula_planet_semi_major_axis_13_div_2_derivative() {
     let kaula = test_kaula();
 
     let result = kaula_planet_semi_major_axis_13_div_2_derivative(&planet, &star, &kaula);
-    let expected = -2.3102674836008928e52;
+    let expected = -2.3102674835862157e52;
     assert_eq!(expected, result);
 }
 
@@ -539,7 +539,7 @@ fn _planet_eccentricity_derivative() {
     star.refresh_tidal_frequency(&planet);
     let kaula = test_kaula();
     let result = planet_eccentricity_derivative(&planet, &star, &kaula);
-    let expected = -2.371917363949444e-13;
+    let expected = -2.371917309099109e-13;
     assert_eq!(expected, result);
 }
 
@@ -550,7 +550,7 @@ fn _planet_inclination_derivative() {
     star.refresh_tidal_frequency(&planet);
     let kaula = test_kaula();
     let result = planet_inclination_derivative(&planet, &star, &kaula);
-    let expected = -0.26702870058883815;
+    let expected = -0.2670287005875651;
     assert_eq!(expected, result);
 }
 

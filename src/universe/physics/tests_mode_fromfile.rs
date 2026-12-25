@@ -297,7 +297,7 @@ fn _kaula_planet_semi_major_axis_13_div_2_derivative() {
     let kaula = test_kaula();
 
     let result = kaula_planet_semi_major_axis_13_div_2_derivative(&planet, &star, &kaula);
-    let expected = -3.2280952749067313e52;
+    let expected = -3.2280952748862235e52;
     assert_eq!(expected, result);
 }
 
@@ -308,7 +308,7 @@ fn _planet_spin_derivative() {
     star.refresh_tidal_frequency(&planet);
     let kaula = test_kaula();
     let result = planet_spin_derivative(&planet, &star, &kaula);
-    let expected = 1.9529585509471158e-6;
+    let expected = 1.952958550941105e-6;
     assert_eq!(expected, result);
 }
 
@@ -319,7 +319,7 @@ fn _planet_eccentricity_derivative() {
     star.refresh_tidal_frequency(&planet);
     let kaula = test_kaula();
     let result = planet_eccentricity_derivative(&planet, &star, &kaula);
-    let expected = -3.3142375458188136e-13;
+    let expected = -3.314237469177425e-13;
     assert_eq!(expected, result);
 }
 
@@ -341,7 +341,7 @@ fn _planet_longitude_ascending_node_derivative() {
     star.refresh_tidal_frequency(&planet);
     let kaula = test_kaula();
     let result = planet_longitude_ascending_node_derivative(&planet, &star, &kaula);
-    let expected = 1.0369274014892227;
+    let expected = 1.0369274014836414;
     assert_eq!(expected, result);
 }
 
@@ -363,7 +363,7 @@ fn _planet_spin_axis_inclination_derivative() {
     star.refresh_tidal_frequency(&planet);
     let kaula = test_kaula();
     let result = planet_spin_axis_inclination_derivative(&planet, &star, &kaula);
-    let expected = -0.2563721522272757;
+    let expected = -0.25637215222560905;
     assert_eq!(expected, result);
 }
 
