@@ -42,6 +42,8 @@ impl System<UniverseIntegral> for Universe {
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // Update the state of the universe based on the current integration values.
         Universe::update(self, time, &y[0])?;
+        // Refuse an accepted state outside the bound orbit (e >= 1).
+        Universe::check_accepted_state(self, &y[0])?;
         // Permanently clear destroyed particles.
         Universe::clear_destroyed_particles(self);
         // Compute the derivatives using the updated values to save for output.

@@ -6,7 +6,7 @@ use effects::tides::{ConstantTimeLag, PlanetarySpin};
 pub use effects::{Kaula, SpectrumFile};
 pub use particles::{Particle, ParticleType, Planet, Star, StarCsv};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use derive_more::{Add, Div, Mul, Sub};
 use serde::{Deserialize, Serialize};
 use simulation::DopriNumOps;
@@ -334,7 +334,19 @@ impl Universe {
         // Compute the stellar wind torque (if enabled).
         star.update_wind_torque(self.central_body.wind.wind_torque());
 
-        // No planetary torques after the planet is destroyed.
+        // Trial state of the integrator with e >= 1 (the integrated quantity is e^2; `!(.. < 1)`
+        // also catches NaN): sqrt(1 - e^2) is not defined there and every tidal derivative
+        // would be NaN, which aborts the run in `physics::force`. This happens when the step
+        // tried is far too long for the rate of change of e (first step with the tides on).
+        // The state is flagged like a trial state below the orbital lower limit: no planet
+        // derivative is evaluated on it, the error estimate of the integrator then rejects the
+        // step and retries it with a shorter one. An ACCEPTED state with e >= 1 is refused in
+        // `check_accepted_state`.
+        if !(new_state.orbiting_body.eccentricity < 1.0) {
+            planet.invalidate_trial_state();
+        }
+
+        // No planetary torques after the planet is destroyed (or on an invalid trial state).
         if planet.is_destroyed() {
             return Ok(());
         }
@@ -423,6 +435,20 @@ impl Universe {
             UniverseKind::PlanetMoon => todo!(),
         }
 
+        Ok(())
+    }
+
+    // Refuses an accepted integration step that ends outside the bound orbit (e >= 1).
+    // Trial states with e >= 1 are skipped in `update_star_planet` on the expectation that the
+    // integrator rejects the step; this check makes sure such a state is never kept silently.
+    pub(crate) fn check_accepted_state(&self, state: &UniverseIntegral) -> Result<()> {
+        let eccentricity_squared = state.orbiting_body.eccentricity;
+        if !(eccentricity_squared < 1.0) {
+            bail!(
+                "accepted integration step with eccentricity >= 1 (e^2 = {eccentricity_squared}) at time {} s: the orbit is not bound, the tidal equations do not apply",
+                self.time
+            );
+        }
         Ok(())
     }
 

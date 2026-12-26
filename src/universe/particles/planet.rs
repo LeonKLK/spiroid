@@ -241,6 +241,15 @@ impl Planet {
         self.semi_major_axis.is_nan() || (self.semi_major_axis <= self.orbit_lower_limit)
     }
 
+    // Flags a trial state of the integrator that lies outside the bound orbit (e >= 1), the
+    // same way a trial state below the orbital lower limit is flagged in `refresh`: no planet
+    // derivative is evaluated on it (`physics::force` returns the star derivatives only).
+    // The flag is cleared by the next `refresh`. It never destroys the planet (`destroy` only
+    // acts on the orbital lower limit).
+    pub(crate) fn invalidate_trial_state(&mut self) {
+        self.temporarily_destroyed = true;
+    }
+
     // Tests whether the planet exists.
     pub fn is_destroyed(&self) -> bool {
         self.temporarily_destroyed || self.is_destroyed

@@ -7,6 +7,27 @@ use simulation::simulation::InputConfig;
 use std::path::Path;
 
 fn test_simulation(simulation: impl AsRef<Path>) -> Universe {
+    let mut simulation = initialise_test_simulation(simulation);
+
+    // Initial values for the integrator.
+    let y = simulation.system.integration_quantities();
+    simulation
+        .integrator
+        .initialise(simulation.initial_time, simulation.final_time, &[y]);
+
+    // Run the full integration.
+    let _ = simulation
+        .integrator
+        .integrate(&mut simulation.system)
+        .unwrap();
+
+    simulation.system
+}
+
+// Reads a config and initialises its universe (data files, caches), without integrating.
+pub(crate) fn initialise_test_simulation(
+    simulation: impl AsRef<Path>,
+) -> InputConfig<Universe, UniverseIntegral> {
     // Parse the config file.
     let mut simulation: InputConfig<Universe, UniverseIntegral> =
         read_json_from_file(&simulation).unwrap();
@@ -97,19 +118,7 @@ fn test_simulation(simulation: impl AsRef<Path>) -> Universe {
         .initialise(simulation.initial_time)
         .unwrap();
 
-    // Initial values for the integrator.
-    let y = simulation.system.integration_quantities();
     simulation
-        .integrator
-        .initialise(simulation.initial_time, simulation.final_time, &[y]);
-
-    // Run the full integration.
-    let _ = simulation
-        .integrator
-        .integrate(&mut simulation.system)
-        .unwrap();
-
-    simulation.system
 }
 
 fn compare_or_create(path: impl AsRef<Path> + std::fmt::Display, result: &Universe) {
