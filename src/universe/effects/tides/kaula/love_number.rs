@@ -6,7 +6,7 @@ use sci_file::DataStore;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use num_complex::{Complex, c64};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone)]
@@ -43,6 +43,16 @@ pub enum ParticleComposition {
         #[serde(skip)]
         spectrum_k2: DataStore<Complex<f64>>,
     },
+    // Same as `StarConvectiveEnvelope`, but with a 2D spectrum (tidal frequency, stellar age),
+    // each age with its own reference spin (see `SpectrumFile2D` and
+    // `LoveNumber::stellar_spectrum_k2_at_age`).
+    StarConvectiveEnvelopeEvolving {
+        spectrum_file: PathBuf,
+        // After loading: x = tidal frequency / stellar spin (dimensionless), y = stellar age (s),
+        // data = (Re(k2), Im(k2) / spin_spec^2 of that age).
+        #[serde(skip)]
+        spectrum_k2: DataStore<Complex<f64>>,
+    },
 }
 
 /// On-disk format of the tidal spectrum of the stellar dynamical tide
@@ -66,6 +76,26 @@ pub struct SpectrumFile {
     /// Stellar spin at which the spectrum was computed (rad.s-1).
     pub spin_spec: f64,
     /// Complex l=m=2 love number k2 as a function of the tidal frequency.
+    pub spectrum: DataStore<Complex<f64>>,
+}
+
+/// On-disk format of the tidal spectrum of the stellar dynamical tide that evolves with
+/// the stellar age (`ParticleComposition::StarConvectiveEnvelopeEvolving`).
+///
+/// It follows the 2D love number files of the planetary tide (`Interpolate2D` with
+/// `x_vals` = time in years and `y_vals` = tidal frequency), with two differences:
+/// - `y_vals` are dimensionless tidal frequencies (omega / spin of the star), on one
+///   grid shared by all ages;
+/// - every age has its own reference spin: `spin_spec[i]` is the stellar spin (rad.s-1)
+///   at which the spectrum of age `x_vals[i]` was computed.
+///
+/// `data` holds the complex love number k2, age by age (all frequencies of the first age,
+/// then of the second, ...).
+#[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone)]
+pub struct SpectrumFile2D {
+    /// Stellar spins at which the spectra were computed (rad.s-1), one per age.
+    pub spin_spec: Vec<f64>,
+    /// Complex l=m=2 love number k2 as a function of the stellar age and the tidal frequency.
     pub spectrum: DataStore<Complex<f64>>,
 }
 
@@ -235,37 +265,29 @@ impl LoveNumber {
                     + liquid_k2.fetch_2d(abs!(tidal_frequency), time)?
             }
             // Stellar convective envelope, with the spectrum precomputed at the reference spin `spin_spec`.
+            // The tidally deformed body of the stellar tide is the star,
+            // so the spin of the deformed body is the stellar spin. This requires the
+            // caller to pass the star as `tidal_deformed_body` (see `Kaula::refresh`).
             ParticleComposition::StarConvectiveEnvelope {
                 spin_spec,
                 spectrum_k2,
                 ..
             } => {
-                let spin_spec = *spin_spec;
-                // The tidally deformed body of the stellar tide is the star,
-                // so the spin of the deformed body is the stellar spin. This requires the
-                // caller to pass the star as `tidal_deformed_body` (see `Kaula::refresh`).
-                let star_spin = tidal_deformed_body.spin();
-                // Frequency part of the rescaling: the reference spectrum is evaluated at
-                // the tidal frequency rescaled by (spin_spec / star_spin), so that the
-                // features of the inertial waves (resonances, the |sigma| <= 2 * spin
-                // propagation window) stay at a fixed sigma / spin.
-                let omega_bar = tidal_frequency * (spin_spec / star_spin);
-                // The spectrum of inertial waves is not antisymmetric in the tidal frequency
-                // (prograde and retrograde forcing differ), so the table covers both signs
-                // and is fetched at the SIGNED frequency: no abs, no signum reconstruction.
-                let k2 = match spectrum_k2 {
-                    DataStore::Interpolate1D(interpolator) => {
-                        // Outside the tabulated frequency range the edge value is used.
-                        let x_vals = interpolator.x_vals();
-                        interpolator
-                            .interpolate(omega_bar.clamp(x_vals[0], x_vals[x_vals.len() - 1]))?
-                    }
-                    _ => spectrum_k2.fetch_1d(omega_bar)?,
-                };
-                // Amplitude part of the rescaling, applied to the dissipative part only:
-                // the real part is the hydrostatic love number and does not depend on the spin.
-                let rescale = (star_spin / spin_spec).powi(2);
-                return Ok(c64(-k2.re, k2.im * rescale));
+                return Self::stellar_spectrum_k2(
+                    tidal_frequency,
+                    tidal_deformed_body.spin(),
+                    *spin_spec,
+                    spectrum_k2,
+                );
+            }
+            // Stellar convective envelope with a spectrum that evolves with the stellar age.
+            ParticleComposition::StarConvectiveEnvelopeEvolving { spectrum_k2, .. } => {
+                return Self::stellar_spectrum_k2_at_age(
+                    time,
+                    tidal_frequency,
+                    tidal_deformed_body.spin(),
+                    spectrum_k2,
+                );
             }
         };
 
@@ -280,6 +302,61 @@ impl LoveNumber {
         );
 
         Ok(tidal_deformed_body_k2 + atmosphere_k2)
+    }
+
+    // Love number of the stellar convective envelope from ONE spectrum precomputed at the
+    // reference spin `spin_spec`, rescaled to the current stellar spin `star_spin`.
+    fn stellar_spectrum_k2(
+        tidal_frequency: f64,
+        star_spin: f64,
+        spin_spec: f64,
+        spectrum_k2: &DataStore<Complex<f64>>,
+    ) -> Result<Complex<f64>> {
+        // Frequency part of the rescaling: the reference spectrum is evaluated at
+        // the tidal frequency rescaled by (spin_spec / star_spin), so that the
+        // features of the inertial waves (resonances, the |sigma| <= 2 * spin
+        // propagation window) stay at a fixed sigma / spin.
+        let omega_bar = tidal_frequency * (spin_spec / star_spin);
+        // The spectrum of inertial waves is not antisymmetric in the tidal frequency
+        // (prograde and retrograde forcing differ), so the table covers both signs
+        // and is fetched at the SIGNED frequency: no abs, no signum reconstruction.
+        let k2 = match spectrum_k2 {
+            DataStore::Interpolate1D(interpolator) => {
+                // Outside the tabulated frequency range the edge value is used.
+                let x_vals = interpolator.x_vals();
+                interpolator.interpolate(omega_bar.clamp(x_vals[0], x_vals[x_vals.len() - 1]))?
+            }
+            _ => spectrum_k2.fetch_1d(omega_bar)?,
+        };
+        // Amplitude part of the rescaling, applied to the dissipative part only:
+        // the real part is the hydrostatic love number and does not depend on the spin.
+        let rescale = (star_spin / spin_spec).powi(2);
+        Ok(c64(-k2.re, k2.im * rescale))
+    }
+
+    // Love number of the stellar convective envelope from a 2D spectrum (tidal frequency,
+    // stellar age), each age precomputed at its own reference spin.
+    // The table is prepared in `Kaula::load_spectrum_file`: x = sigma / spin (dimensionless),
+    // y = age (s), data = (Re(k2), Im(k2) / spin_spec^2). The bilinear interpolation is then
+    // the same as evaluating the spectrum of each of the two bracketing ages on its own
+    // (same sigma / spin, own amplitude rescaling (star_spin / spin_spec)^2, as in
+    // `stellar_spectrum_k2`) and interpolating the two values linearly in age.
+    // Outside the tabulated frequencies and ages the edge values are used.
+    fn stellar_spectrum_k2_at_age(
+        time: f64,
+        tidal_frequency: f64,
+        star_spin: f64,
+        spectrum_k2: &DataStore<Complex<f64>>,
+    ) -> Result<Complex<f64>> {
+        let DataStore::Interpolate2D(interpolator) = spectrum_k2 else {
+            bail!("StarConvectiveEnvelopeEvolving needs an `Interpolate2D` spectrum.");
+        };
+        let (x_vals, ages) = (interpolator.x_vals(), interpolator.y_vals());
+        let k2 = interpolator.interpolate(
+            (tidal_frequency / star_spin).clamp(x_vals[0], x_vals[x_vals.len() - 1]),
+            time.clamp(ages[0], ages[ages.len() - 1]),
+        )?;
+        Ok(c64(-k2.re, k2.im * star_spin.powi(2)))
     }
 }
 

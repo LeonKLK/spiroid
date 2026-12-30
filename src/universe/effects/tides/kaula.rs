@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use num_complex::Complex;
 use sci_file::{DataStore, read_json_from_file};
 use serde::{Deserialize, Serialize};
@@ -6,11 +6,11 @@ use std::path::PathBuf;
 mod love_number;
 mod polynomials;
 
-pub use love_number::SpectrumFile;
 use love_number::{LoveNumber, ParticleComposition, ThermalTideAtmosphereModel};
+pub use love_number::{SpectrumFile, SpectrumFile2D};
 use polynomials::Polynomials;
 
-use crate::constants::GRAVITATIONAL;
+use crate::constants::{GRAVITATIONAL, SECONDS_IN_YEAR};
 use crate::universe::particles::{ParticleT, Planet};
 use derive_more::Add;
 
@@ -70,6 +70,9 @@ pub struct Kaula {
     prev_inclination: f64,
     #[serde(skip)]
     prev_eccentricity: f64,
+    // Only compared when the love number depends on the time (see `love_number_recalculation_needed`).
+    #[serde(skip)]
+    prev_time: f64,
 }
 
 impl Kaula {
@@ -127,6 +130,47 @@ impl Kaula {
             }
             spectrum_k2.dimension_check()?;
         }
+        if let ParticleComposition::StarConvectiveEnvelopeEvolving {
+            ref spectrum_file,
+            ref mut spectrum_k2,
+        } = self.particle_type
+        {
+            let file: SpectrumFile2D = read_json_from_file(spectrum_file)?;
+            *spectrum_k2 = file.spectrum;
+            spectrum_k2.dimension_check()?;
+            let DataStore::Interpolate2D(interpolator) = spectrum_k2 else {
+                bail!("StarConvectiveEnvelopeEvolving needs an `Interpolate2D` spectrum.");
+            };
+            let (n_ages, n_frequencies) =
+                (interpolator.x_vals().len(), interpolator.y_vals().len());
+            if file.spin_spec.len() != n_ages {
+                bail!(
+                    "StarConvectiveEnvelopeEvolving: {} spin_spec values for {n_ages} ages.",
+                    file.spin_spec.len()
+                );
+            }
+            if !interpolator
+                .x_vals()
+                .windows(2)
+                .all(|pair| pair[0] < pair[1])
+            {
+                bail!("StarConvectiveEnvelopeEvolving: the ages must be strictly increasing.");
+            }
+            // Im(k2) scales as the square of the stellar spin: store Im(k2) / spin_spec^2 of
+            // each age, so that one interpolation serves all the ages (see `compute_k2`).
+            for (age, spin_spec) in file.spin_spec.iter().enumerate() {
+                interpolator.data_mut()[age * n_frequencies..(age + 1) * n_frequencies]
+                    .iter_mut()
+                    .for_each(|k2| k2.im /= spin_spec.powi(2));
+            }
+            // Transpose the interpolator from (x: years, y: tidal frequency) to (x: tidal frequency, y: years)
+            interpolator.transpose();
+            // Convert the time dimension from years to seconds.
+            interpolator
+                .y_vals_mut()
+                .iter_mut()
+                .for_each(|year| *year *= SECONDS_IN_YEAR);
+        }
         Ok(())
     }
 
@@ -164,6 +208,7 @@ impl Kaula {
         self.prev_inclination = f64::NAN;
         self.prev_spin = f64::NAN;
         self.prev_mean_motion = f64::NAN;
+        self.prev_time = f64::NAN;
         self.refresh(time, tidal_deformed_body, tidal_perturber, orbit)?;
         // No longer NAN here...
 
@@ -206,7 +251,8 @@ impl Kaula {
     }
 
     // Save the parameters for comparison during the next time point.
-    fn save_parameters(&mut self, tidal_deformed_body: &impl ParticleT, orbit: &Planet) {
+    fn save_parameters(&mut self, time: f64, tidal_deformed_body: &impl ParticleT, orbit: &Planet) {
+        self.prev_time = time;
         self.prev_eccentricity = orbit.eccentricity();
         self.prev_inclination = orbit.inclination();
         self.prev_mean_motion = orbit.mean_motion();
@@ -217,21 +263,29 @@ impl Kaula {
     #[allow(clippy::float_cmp)]
     fn love_number_recalculation_needed(
         &self,
+        time: f64,
         tidal_deformed_body: &impl ParticleT,
         orbit: &Planet,
     ) -> bool {
-        self.prev_mean_motion != orbit.mean_motion() || self.prev_spin != tidal_deformed_body.spin()
+        self.prev_mean_motion != orbit.mean_motion()
+            || self.prev_spin != tidal_deformed_body.spin()
+            // A spectrum that evolves with the stellar age also changes with the time alone.
+            || (matches!(
+                self.particle_type,
+                ParticleComposition::StarConvectiveEnvelopeEvolving { .. }
+            ) && self.prev_time != time)
     }
 
     // Only recalculate if any of the values used in the computation of the polynomials changed.
     fn summation_recalculation_needed(
         &self,
+        time: f64,
         tidal_deformed_body: &impl ParticleT,
         orbit: &Planet,
     ) -> bool {
         self.eccentricity_changed(orbit)
             || self.inclination_changed(orbit)
-            || self.love_number_recalculation_needed(tidal_deformed_body, orbit)
+            || self.love_number_recalculation_needed(time, tidal_deformed_body, orbit)
     }
 
     fn refresh_summation(
@@ -244,7 +298,7 @@ impl Kaula {
         summation: &mut Summation,
     ) -> Result<()> {
         // Only recalculate if any of the values used in the computation of k2 changed.
-        if self.love_number_recalculation_needed(tidal_deformed_body, orbit) {
+        if self.love_number_recalculation_needed(time, tidal_deformed_body, orbit) {
             self.love_number.refresh_cache(
                 time,
                 tidal_deformed_body,
@@ -257,7 +311,7 @@ impl Kaula {
         }
 
         // Only recalculate if inclination or eccentricity changed.
-        if self.summation_recalculation_needed(tidal_deformed_body, orbit) {
+        if self.summation_recalculation_needed(time, tidal_deformed_body, orbit) {
             summation.imaginary_mfactor = self.sum_over_m_imaginary_mfactor(mpq);
             summation.imaginary_qfactor = self.sum_over_m_imaginary_qfactor(mpq);
 
@@ -375,7 +429,7 @@ impl Kaula {
             self.summation = summation;
         }
         //        panic!();
-        self.save_parameters(tidal_deformed_body, orbit);
+        self.save_parameters(time, tidal_deformed_body, orbit);
         Ok(())
     }
 
