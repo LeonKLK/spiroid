@@ -123,3 +123,33 @@ fn _solid() {
 
     assert_eq!(expected, love_number);
 }
+
+// Age-dependent stellar spectrum: table prepared as in `Kaula::load_spectrum_file`
+// (x = sigma / spin, y = age, data = (Re(k2), Im(k2) / spin_spec^2)).
+#[test]
+fn stellar_spectrum_k2_at_age() {
+    let mut interpolator = sci_file::Interpolator2D::new();
+    // Im / spin_spec^2 = x * age, Re = age, at x = -1, 1 and age = 10, 20.
+    interpolator
+        .init(
+            &[-1.0, 1.0],
+            &[10.0, 20.0],
+            &[
+                c64(10.0, -10.0),
+                c64(20.0, -20.0),
+                c64(10.0, 10.0),
+                c64(20.0, 20.0),
+            ],
+        )
+        .unwrap();
+    let spectrum = DataStore::Interpolate2D(interpolator);
+    let star_spin = 2.0;
+    // sigma / spin = 0.5, age 15: Re = 15, Im = 0.5 * 15 * spin^2.
+    let k2 = LoveNumber::stellar_spectrum_k2_at_age(15.0, 1.0, star_spin, &spectrum).unwrap();
+    assert_eq!(k2, c64(-15.0, 30.0));
+    // Before the first and after the last age, and beyond the frequency table: edge values.
+    let k2 = LoveNumber::stellar_spectrum_k2_at_age(5.0, 1.0, star_spin, &spectrum).unwrap();
+    assert_eq!(k2, c64(-10.0, 20.0));
+    let k2 = LoveNumber::stellar_spectrum_k2_at_age(50.0, -8.0, star_spin, &spectrum).unwrap();
+    assert_eq!(k2, c64(-20.0, -80.0));
+}

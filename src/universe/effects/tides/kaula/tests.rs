@@ -24,6 +24,7 @@ pub fn test_kaula() -> Kaula {
         prev_spin: f64::NAN,
         prev_inclination: f64::NAN,
         prev_eccentricity: f64::NAN,
+        prev_time: f64::NAN,
     };
 
     let mpq = test_mpq();
